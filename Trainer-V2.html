@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily Training — Level Scaling</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:flex-start}
+.logo{font-size:13px;letter-spacing:2px;color:#a3a3a3;font-weight:700}
+h1{font-size:36px;line-height:1;margin:6px 0 0;letter-spacing:-1px}
+h1 span{color:#a3a3a3;font-weight:400}
+.levelCard{background:#111;border:1px solid #262626;border-radius:20px;padding:18px;margin-top:18px;display:flex;justify-content:space-between;align-items:center}
+.bigNum{font-size:52px;font-weight:900;letter-spacing:-2px;line-height:1}.bigNum small{font-size:14px;color:#a3a3a3;letter-spacing:0}
+.pill{background:#fff;color:#000;padding:6px 10px;border-radius:999px;font-weight:800;font-size:12px}
+.muted{color:#a3a3a3;font-size:13px;line-height:1.5}
+.card{background:#0f0f0f;border:1px solid #222;border-radius:20px;padding:18px;margin-top:14px}
+.reward{display:none;background:#fff;color:#000;padding:12px;border-radius:12px;font-weight:800;font-size:14px;margin-top:12px}.reward.show{display:block}
+.scaleBox{background:#161616;border:1px solid #262626;border-radius:12px;padding:12px;font-size:13px;line-height:1.6;color:#d4d4d4;margin-top:12px}
+.task{background:#161616;border:1px solid #262626;border-radius:16px;padding:14px;margin-top:10px;display:flex;gap:12px}
+.task.done{border-color:#fff;background:#1a1a1a}
+.info{flex:1}.info b{font-size:15px}.bar{height:6px;background:#262626;border-radius:99px;overflow:hidden;margin-top:10px}.fill{height:100%;background:#fff;width:0%;transition:.3s}
+.controls{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.controls button{background:#262626;color:#fff;border:0;border-radius:999px;padding:8px 12px;font-weight:700;cursor:pointer}
+.controls input{width:72px;background:#000;color:#fff;border:1px solid #333;border-radius:10px;padding:8px;text-align:center}
+.count{font-weight:800;font-size:14px}.check{width:36px;height:36px;border-radius:50%;border:2px solid #444;display:grid;place-items:center;cursor:pointer;flex-shrink:0}.check.on{background:#fff;color:#000;border-color:#fff}
+.big{width:100%;margin-top:14px;padding:15px;border:0;border-radius:14px;background:#fff;color:#000;font-weight:900;font-size:16px;cursor:pointer}.big:disabled{opacity:.4}
+.result{display:none;margin-top:14px;padding:16px;border-radius:14px;text-align:center;font-weight:900}.result.show{display:block}.win{background:#fff;color:#000}.fail{background:#1a0000;border:1px solid #ef4444;color:#fff}
+.ghost{background:#161616;color:#fff;border:1px solid #333;padding:9px 12px;border-radius:999px;cursor:pointer}
+.hist{font-size:13px;line-height:1.9;color:#a3a3a3;white-space:pre-wrap}
+</style></head><body><div class="wrap">
+<header><div><div class="logo">DAILY TRAINING</div><h1>Train.<br><span>Level up.</span></h1></div><div style="text-align:right"><div class="pill" id="datePill"></div><div class="muted" style="margin-top:8px" id="streakEl"></div></div></header>
+<div class="levelCard"><div><div class="muted">CURRENT LEVEL</div><div class="bigNum"><span id="lvl">1</span> <small>/ ∞</small></div><div class="muted" id="nextReward"></div></div><div style="text-align:right"><div class="muted">TODAY'S TARGET</div><div style="font-size:20px;font-weight:900" id="todayTarget"></div><div class="muted">Scales with your level</div></div></div>
+
+<div class="card"><b style="font-size:18px">Today's Challenge</b><div class="muted">Complete everything once. You can only submit once per day.</div>
+<div id="reward" class="reward">🎁 REWARD ACTIVE — Today's targets are HALVED</div>
+<div class="scaleBox"><b style="color:#fff">How scaling works</b><br>
+• <b style="color:#fff">Level 1:</b> 1 push-up • 1 sit-up • 1 squat • 1 pull-up • 1,000 steps • Read<br>
+• <b style="color:#fff">Levels 2–30:</b> +1 rep per level. Level 10 = 10 reps. Level 30 = 30 reps.<br>
+• <b style="color:#fff">Level 31+:</b> +10 reps per level. Level 31 = 40 reps. Level 32 = 50 reps. Level 40 = 130 reps.<br>
+• <b style="color:#fff">Pull-ups:</b> Same scaling, but capped at 20 max.<br>
+• <b style="color:#fff">Steps:</b> 1,000 + (reps-1) × 100 up to Level 30. After 30: +1,000 steps per level.<br>
+• <b style="color:#fff">Reward:</b> Every 20 levels, next day is halved (rounded up).
+</div>
+<div id="tasks"></div>
+<button class="big" id="completeBtn">Complete Day →</button><div id="result" class="result"></div><div id="punish"></div></div>
+
+<div class="card"><b>History</b><div id="hist" class="hist"></div><button class="ghost" onclick="if(confirm('Clear all data?')){localStorage.removeItem('trainer_v2');location.reload()}">Reset data</button></div>
+</div><script>
+const KEY='trainer_v2';
+let state=JSON.parse(localStorage.getItem(KEY)||'null');
+let today=new Date().toISOString().slice(0,10);
+if(!state) state={level:1,totalDays:0,history:[],lastDate:today,progress:{},submitted:false,rewardPending:false,rewardActive:false};
+if(state.lastDate!==today){
+  if(state.rewardPending){state.rewardActive=true;state.rewardPending=false;} else state.rewardActive=false;
+  state.lastDate=today; state.progress={}; state.submitted=false; save();
+}
+function save(){localStorage.setItem(KEY,JSON.stringify(state))}
+function repsFor(level){
+  if(level<=30) return level;
+  return 30 + (level-30)*10;
+}
+function stepsFor(level,reps){
+  if(level<=30) return 1000 + (reps-1)*100;
+  return 1000 + 29*100 + (level-30)*1000;
+}
+function getTasks(){
+  let lvl=state.level; let reps=repsFor(lvl); let steps=stepsFor(lvl,reps);
+  let list=[
+    {id:'push',name:'Push-ups',emoji:'💪',target:reps},
+    {id:'sit',name:'Sit-ups',emoji:'🔥',target:reps},
+    {id:'squat',name:'Squats',emoji:'🦵',target:reps},
+    {id:'pull',name:'Pull-ups',emoji:'🏋️',target:Math.min(20,reps),note:'Capped at 20'},
+    {id:'steps',name:'Steps',emoji:'👟',target:steps,step:500},
+    {id:'read',name:'Read a book',emoji:'📖',target:1,book:true},
+  ];
+  if(state.rewardActive) list=list.map(t=>({...t,target:Math.max(1,Math.ceil(t.target/2))}));
+  return list;
+}
+function render(){
+  document.getElementById('datePill').textContent=new Date().toDateString();
+  document.getElementById('lvl').textContent=state.level;
+  document.getElementById('streakEl').textContent='Days done: '+state.totalDays;
+  let next=Math.ceil(state.level/20)*20; if(next===state.level) next+=20;
+  document.getElementById('nextReward').textContent='Next reward at Level '+next+' — halved day';
+  let tasks=getTasks();
+  document.getElementById('todayTarget').textContent=tasks[0].target+' reps • '+tasks[4].target.toLocaleString()+' steps';
+  document.getElementById('reward').classList.toggle('show',state.rewardActive);
+  let el=document.getElementById('tasks'); el.innerHTML='';
+  tasks.forEach(t=>{
+    let val=state.progress[t.id]||0; let done=val>=t.target;
+    let d=document.createElement('div'); d.className='task'+(done?' done':'');
+    d.innerHTML=`<div style="font-size:26px">${t.emoji}</div><div class="info"><b>${t.name}</b> <span class="muted">${t.note||''}</span><div class="muted">Target: ${t.target.toLocaleString()}</div><div class="bar"><div class="fill" style="width:${Math.min(100,val/t.target*100)}%"></div></div><div class="controls">${t.book?`<button onclick="setVal('${t.id}',${val?0:1})">${val?'Undo':'Mark done'}</button>`:`<button onclick="add('${t.id}',-${t.step||1})">-${t.step||1}</button><button onclick="add('${t.id}',${t.step||1})">+${t.step||1}</button><input type="number" value="${val}" onchange="setVal('${t.id}',this.value)">`}<span class="count">${val} / ${t.target}</span></div></div><div class="check ${done?'on':''}" onclick="toggle('${t.id}',${t.target})">${done?'✓':''}</div>`;
+    el.appendChild(d);
+  });
+  let btn=document.getElementById('completeBtn'); btn.disabled=!!state.submitted; btn.textContent=state.submitted?'Day submitted — come back tomorrow':'Complete Day →';
+  if(state.submitted) showResult();
+  document.getElementById('hist').textContent=state.history.length?state.history.slice().reverse().map(h=>`${h.date} — ${h.success?'✅ SUCCESS → LV '+h.levelAfter:'❌ FAILED'} | ${h.note}`).join('\n'):'No days yet.';
+}
+function add(id,n){if(state.submitted)return; state.progress[id]=Math.max(0,(state.progress[id]||0)+n); save(); render();}
+function setVal(id,v){if(state.submitted)return; state.progress[id]=Math.max(0,parseInt(v)||0); save(); render();}
+function toggle(id,target){if(state.submitted)return; state.progress[id]=(state.progress[id]||0)>=target?0:target; save(); render();}
+function showResult(){
+  let last=state.history[state.history.length-1]; if(!last||last.date!==today) return;
+  let r=document.getElementById('result'); r.classList.add('show'); r.className='result show '+(last.success?'win':'fail');
+  r.innerHTML=last.success?`LEVEL UP — You are now Level ${last.levelAfter} 🎉`:`YOU FAILED THE DAY<br><span style="font-weight:400;font-size:14px">Punishment: ${last.punish} extra of each exercise</span>`;
+  if(!last.success){ let p=document.getElementById('punish'); p.innerHTML=`<div style="margin-top:12px;background:#161616;border:1px solid #333;border-radius:12px;padding:12px"><b>Punishment</b><div class="muted">Do ${last.punish} extra push-ups, sit-ups, squats + ${Math.min(20,last.punish)} pull-ups</div><button class="ghost" style="margin-top:10px" onclick="alert('Punishment logged. Come back stronger tomorrow.')">I did the punishment ✓</button></div>`; }
+}
+document.getElementById('completeBtn').onclick=()=>{
+  if(state.submitted) return;
+  let tasks=getTasks(); let all=tasks.every(t=>(state.progress[t.id]||0)>=t.target);
+  // punishment scales: 50% of today's reps, min 5, max 50. Pull-ups capped at 20.
+  let baseReps=tasks[0].target; let punish=Math.min(50,Math.max(5,Math.ceil(baseReps*0.5)));
+  state.submitted=true; state.totalDays++;
+  if(all){ state.level++; let nl=state.level; let earned=false; if(nl%20===0){state.rewardPending=true; earned=true;} state.history.push({date:today,success:true,levelAfter:nl,note:earned?'Reward earned — next day halved':'Level '+nl+' — '+tasks[0].target+' reps',punish:0}); }
+  else { state.history.push({date:today,success:false,levelAfter:state.level,note:'Failed — punishment '+punish+' extra',punish:punish}); }
+  save(); render(); window.scrollTo({top:0,behavior:'smooth'});
+};
+render();
+</script></body></html>
